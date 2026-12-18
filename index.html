@@ -1,0 +1,617 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none';">
+  <title>Lumen Sign - Passkey 签名</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f6f7f9;
+      --card: #ffffff;
+      --text: #111827;
+      --muted: #5b6472;
+      --border: #d8dee6;
+      --accent: #1d4ed8;
+      --accent-text: #ffffff;
+      --ok-bg: #ecfdf3;
+      --ok-text: #166534;
+      --err-bg: #fef2f2;
+      --err-text: #991b1b;
+      --mono-bg: #f1f4f8;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f141b;
+        --card: #161d27;
+        --text: #f3f4f6;
+        --muted: #9aa4b2;
+        --border: #2a3441;
+        --accent: #3b82f6;
+        --accent-text: #ffffff;
+        --ok-bg: #0d2b1c;
+        --ok-text: #86efac;
+        --err-bg: #311214;
+        --err-text: #fca5a5;
+        --mono-bg: #0d1218;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.5;
+    }
+    main {
+      max-width: 680px;
+      margin: 0 auto;
+    }
+    header {
+      margin-bottom: 14px;
+    }
+    h1 {
+      margin: 0 0 4px;
+      font-size: 20px;
+    }
+    .meta {
+      font-size: 13px;
+      color: var(--muted);
+      word-break: break-all;
+    }
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .tab {
+      min-height: 44px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--card);
+      color: var(--text);
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-text);
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    .hidden { display: none; }
+    label {
+      display: block;
+      font-size: 14px;
+      font-weight: 600;
+      margin: 10px 0 6px;
+    }
+    label:first-child { margin-top: 0; }
+    input, textarea {
+      width: 100%;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--mono-bg);
+      color: var(--text);
+      padding: 10px 12px;
+      font-size: 15px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    textarea {
+      min-height: 170px;
+      resize: vertical;
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    .hint {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+    .preview {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: var(--mono-bg);
+      border: 1px solid var(--border);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      word-break: break-all;
+    }
+    .preview div + div { margin-top: 6px; }
+    button.primary, button.secondary {
+      width: 100%;
+      min-height: 48px;
+      margin-top: 12px;
+      border-radius: 10px;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.primary {
+      border: none;
+      background: var(--accent);
+      color: var(--accent-text);
+    }
+    button.primary:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    button.secondary {
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+    }
+    .status {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      word-break: break-word;
+    }
+    .status.ok { background: var(--ok-bg); color: var(--ok-text); }
+    .status.err { background: var(--err-bg); color: var(--err-text); }
+    details {
+      margin-top: 12px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    summary { cursor: pointer; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Lumen Sign</h1>
+      <div class="meta" id="envMeta"></div>
+    </header>
+
+    <div id="envWarn" class="status err hidden"></div>
+
+    <div class="tabs" role="tablist">
+      <button type="button" class="tab active" id="tabSign" role="tab" aria-selected="true">刷脸签名</button>
+      <button type="button" class="tab" id="tabRegister" role="tab" aria-selected="false">注册 / 导出公钥</button>
+    </div>
+
+    <section id="panelSign" class="card">
+      <label for="prInput">PR 编号</label>
+      <input id="prInput" type="text" inputmode="numeric" autocomplete="off" placeholder="例如 91">
+
+      <label for="headInput">40 位 head SHA</label>
+      <input id="headInput" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="粘贴 40 位小写十六进制提交号">
+      <div class="hint" id="headHint">0 / 40</div>
+
+      <details>
+        <summary>高级参数（默认已对齐规范，通常无需修改）</summary>
+        <label for="repoInput">仓库（repo）</label>
+        <input id="repoInput" type="text" value="ysl2799/lumen" autocomplete="off" autocapitalize="off">
+        <label for="scopeInput">范围（scope）</label>
+        <input id="scopeInput" type="text" value="pipeline" autocomplete="off" autocapitalize="off">
+      </details>
+
+      <div class="preview" id="payloadPreview">
+        <div>规范载荷：待填写有效 PR 编号与 40 位 head</div>
+      </div>
+
+      <button type="button" class="primary" id="signBtn" disabled>使用 Face ID / Passkey 签名</button>
+      <div id="signStatus" class="status hidden"></div>
+
+      <div id="signResultWrap" class="hidden">
+        <label for="signOutput">签名块（直接复制贴回对话）</label>
+        <textarea id="signOutput" readonly></textarea>
+        <button type="button" class="secondary" id="copySignBtn">一键复制签名块</button>
+        <div class="preview" id="signDiag"></div>
+      </div>
+    </section>
+
+    <section id="panelRegister" class="card hidden">
+      <div class="hint" style="font-size:13px;margin-top:0;">
+        仅在首次启用或轮换钥匙时使用。点击下方按钮刷 Face ID 创建一把仅绑定当前 RP ID 的 ES256（P-256）Passkey，并将导出的 SPKI 公钥 PEM 复制到本机验通后写入仓库受保护路径。
+      </div>
+
+      <label for="keyLabelInput">钥匙标识</label>
+      <input id="keyLabelInput" type="text" value="lumen-approve" autocomplete="off" autocapitalize="off">
+
+      <button type="button" class="primary" id="registerBtn">注册新 Passkey 并导出 ES256 公钥</button>
+      <div id="regStatus" class="status hidden"></div>
+
+      <div id="regResultWrap" class="hidden">
+        <label for="pemOutput">ES256 公钥（SPKI PEM）</label>
+        <textarea id="pemOutput" readonly></textarea>
+        <button type="button" class="secondary" id="copyPemBtn">一键复制公钥 PEM</button>
+        <div class="preview" id="regDiag"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    "use strict";
+
+    const PR_RE = /^[1-9][0-9]*$/;
+    const SHA_RE = /^[0-9a-f]{40}$/;
+    const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+    const SCOPE_RE = /^[a-z0-9_-]+$/;
+    const P256_SPKI_PREFIX = new Uint8Array([
+      0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01,
+      0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00, 0x04
+    ]);
+
+    const el = (id) => document.getElementById(id);
+
+    function toBase64(bytes) {
+      let bin = "";
+      for (let i = 0; i < bytes.length; i += 1) {
+        bin += String.fromCharCode(bytes[i]);
+      }
+      return btoa(bin);
+    }
+
+    function toBase64Url(buf) {
+      return toBase64(new Uint8Array(buf))
+        .replace(/\+/g, "-")
+        .replace(/\//g, "_")
+        .replace(/=+$/g, "");
+    }
+
+    function toHex(buf) {
+      const bytes = new Uint8Array(buf);
+      let out = "";
+      for (let i = 0; i < bytes.length; i += 1) {
+        out += bytes[i].toString(16).padStart(2, "0");
+      }
+      return out;
+    }
+
+    function toPem(spkiBuf) {
+      const b64 = toBase64(new Uint8Array(spkiBuf));
+      const lines = [];
+      for (let i = 0; i < b64.length; i += 64) {
+        lines.push(b64.slice(i, i + 64));
+      }
+      return "-----BEGIN PUBLIC KEY-----\n" + lines.join("\n") + "\n-----END PUBLIC KEY-----\n";
+    }
+
+    function isValidP256Spki(spkiBuf) {
+      const bytes = new Uint8Array(spkiBuf);
+      if (bytes.length !== 91) return false;
+      for (let i = 0; i < P256_SPKI_PREFIX.length; i += 1) {
+        if (bytes[i] !== P256_SPKI_PREFIX[i]) return false;
+      }
+      return true;
+    }
+
+    async function sha256Bytes(data) {
+      const bytes = typeof data === "string" ? new TextEncoder().encode(data) : data;
+      return new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+    }
+
+    function setStatus(node, kind, text) {
+      node.className = "status " + kind;
+      node.textContent = text;
+    }
+
+    function clearStatus(node) {
+      node.className = "status hidden";
+      node.textContent = "";
+    }
+
+    async function copyTextarea(textarea, button, defaultLabel) {
+      const text = textarea.value;
+      if (!text) return;
+      let copied = false;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+          copied = true;
+        }
+      } catch (_) {
+        copied = false;
+      }
+      if (!copied) {
+        textarea.focus();
+        textarea.select();
+        textarea.setSelectionRange(0, text.length);
+        try {
+          copied = document.execCommand("copy");
+        } catch (_) {
+          copied = false;
+        }
+      }
+      button.textContent = copied ? "已复制到剪贴板" : "请长按上方文本框手动复制";
+      setTimeout(() => { button.textContent = defaultLabel; }, 2200);
+    }
+
+    function currentRpId() {
+      return window.location.hostname;
+    }
+
+    function getCanonicalLine() {
+      const pr = el("prInput").value.trim();
+      const head = el("headInput").value.trim().toLowerCase();
+      const repo = el("repoInput").value.trim();
+      const scope = el("scopeInput").value.trim();
+      if (!PR_RE.test(pr) || !SHA_RE.test(head) || !REPO_RE.test(repo) || !SCOPE_RE.test(scope)) {
+        return null;
+      }
+      return {
+        pr,
+        head,
+        repo,
+        scope,
+        line: `lumen-approve repo=${repo} pr=${pr} head=${head} scope=${scope}`,
+        payload: `lumen-approve repo=${repo} pr=${pr} head=${head} scope=${scope}\n`
+      };
+    }
+
+    let previewSeq = 0;
+    async function refreshPreview() {
+      const rawHead = el("headInput").value.trim().toLowerCase();
+      const headOk = SHA_RE.test(rawHead);
+      el("headHint").textContent = `${rawHead.length} / 40` + (rawHead.length > 0 && !headOk ? "（须为 40 位十六进制字符）" : "");
+      const info = getCanonicalLine();
+      const preview = el("payloadPreview");
+      const seq = ++previewSeq;
+
+      if (!info) {
+        el("signBtn").disabled = true;
+        preview.textContent = "";
+        const d = document.createElement("div");
+        d.textContent = "规范载荷：待填写有效 PR 编号与 40 位 head";
+        preview.appendChild(d);
+        return;
+      }
+
+      el("signBtn").disabled = !window.PublicKeyCredential || !window.isSecureContext;
+      const digest = await sha256Bytes(info.payload);
+      if (seq !== previewSeq) return;
+      const hex = toHex(digest);
+      preview.textContent = "";
+      const rows = [
+        "规范载荷：" + info.line,
+        "载荷 SHA-256 前 8 位：" + hex.slice(0, 8),
+        "载荷 SHA-256：" + hex
+      ];
+      for (const row of rows) {
+        const d = document.createElement("div");
+        d.textContent = row;
+        preview.appendChild(d);
+      }
+    }
+
+    function parseAuthData(buf) {
+      const bytes = new Uint8Array(buf);
+      if (bytes.length < 37) {
+        throw new Error("authenticatorData 长度不足 37 字节");
+      }
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      const flags = bytes[32];
+      return {
+        rpIdHashHex: toHex(bytes.slice(0, 32)),
+        up: (flags & 0x01) !== 0,
+        uv: (flags & 0x04) !== 0,
+        signCount: view.getUint32(33, false)
+      };
+    }
+
+    async function doSign() {
+      clearStatus(el("signStatus"));
+      el("signResultWrap").classList.add("hidden");
+      const info = getCanonicalLine();
+      if (!info) {
+        setStatus(el("signStatus"), "err", "请先填写有效的 PR 编号与 40 位 head。");
+        return;
+      }
+      el("headInput").value = info.head;
+      el("prInput").value = info.pr;
+
+      const rpId = currentRpId();
+      try {
+        const challenge = await sha256Bytes(info.payload);
+        const expectedChallengeB64u = toBase64Url(challenge);
+        const expectedRpIdHashHex = toHex(await sha256Bytes(rpId));
+
+        const assertion = await navigator.credentials.get({
+          publicKey: {
+            challenge,
+            rpId,
+            userVerification: "required",
+            timeout: 60000
+          }
+        });
+
+        if (!assertion || !assertion.response) {
+          throw new Error("未收到 Passkey 断言返回");
+        }
+
+        const resp = assertion.response;
+        const clientDataB64u = toBase64Url(resp.clientDataJSON);
+        const authDataB64u = toBase64Url(resp.authenticatorData);
+        const sigB64u = toBase64Url(resp.signature);
+
+        const clientDataText = new TextDecoder().decode(resp.clientDataJSON);
+        const clientData = JSON.parse(clientDataText);
+        const auth = parseAuthData(resp.authenticatorData);
+
+        const checks = [
+          clientData.type === "webauthn.get",
+          clientData.challenge === expectedChallengeB64u,
+          clientData.origin === window.location.origin,
+          auth.rpIdHashHex === expectedRpIdHashHex,
+          auth.up === true,
+          auth.uv === true
+        ];
+
+        const block = [
+          `LUMEN-SIGN pr=${info.pr} head=${info.head} method=passkey`,
+          info.line,
+          "-----BEGIN PASSKEY SIGNATURE-----",
+          `clientDataJSON=${clientDataB64u}`,
+          `authenticatorData=${authDataB64u}`,
+          `signature=${sigB64u}`,
+          "-----END PASSKEY SIGNATURE-----"
+        ].join("\n");
+
+        el("signOutput").value = block;
+        el("signResultWrap").classList.remove("hidden");
+
+        const diag = el("signDiag");
+        diag.textContent = "";
+        const diagRows = [
+          `type=${clientData.type}`,
+          `origin=${clientData.origin}`,
+          `RP ID=${rpId}（rpIdHash ${auth.rpIdHashHex === expectedRpIdHashHex ? "匹配" : "不匹配"}）`,
+          `challenge=${clientData.challenge === expectedChallengeB64u ? "与规范载荷 SHA-256 匹配" : "不匹配"}`,
+          `UP=${auth.up ? 1 : 0} UV=${auth.uv ? 1 : 0} signCount=${auth.signCount}`,
+          `credentialId=${toBase64Url(assertion.rawId)}`
+        ];
+        for (const row of diagRows) {
+          const d = document.createElement("div");
+          d.textContent = row;
+          diag.appendChild(d);
+        }
+
+        if (checks.every(Boolean)) {
+          setStatus(el("signStatus"), "ok", "签名已生成且本地字段预检全部通过，请点击下方按钮复制签名块。");
+        } else {
+          setStatus(el("signStatus"), "err", "签名已生成，但本地字段预检有异常（请核对下方诊断信息，不要直接提交）。");
+        }
+      } catch (err) {
+        setStatus(el("signStatus"), "err", "签名未完成：" + (err && err.message ? err.message : String(err)));
+      }
+    }
+
+    async function doRegister() {
+      clearStatus(el("regStatus"));
+      el("regResultWrap").classList.add("hidden");
+      const rpId = currentRpId();
+      const label = el("keyLabelInput").value.trim() || "lumen-approve";
+
+      try {
+        const challenge = new Uint8Array(32);
+        const userId = new Uint8Array(16);
+        crypto.getRandomValues(challenge);
+        crypto.getRandomValues(userId);
+
+        const cred = await navigator.credentials.create({
+          publicKey: {
+            challenge,
+            rp: { id: rpId, name: "Lumen Sign" },
+            user: { id: userId, name: label, displayName: label },
+            pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+            authenticatorSelection: {
+              authenticatorAttachment: "platform",
+              residentKey: "required",
+              requireResidentKey: true,
+              userVerification: "required"
+            },
+            attestation: "none",
+            timeout: 60000
+          }
+        });
+
+        if (!cred || !cred.response) {
+          throw new Error("未收到 Passkey 注册返回");
+        }
+        if (typeof cred.response.getPublicKey !== "function" || typeof cred.response.getPublicKeyAlgorithm !== "function") {
+          throw new Error("当前浏览器不支持直接导出 SPKI 公钥（需要 Safari 15+ / Chrome 89+）");
+        }
+
+        const alg = cred.response.getPublicKeyAlgorithm();
+        if (alg !== -7) {
+          throw new Error(`返回算法为 ${alg}，不是要求的 ES256 (-7)，已拒绝导出`);
+        }
+
+        const spki = cred.response.getPublicKey();
+        if (!spki || !isValidP256Spki(spki)) {
+          throw new Error("导出的公钥不符合 P-256 SPKI（91 字节 DER）格式，已拒绝导出");
+        }
+
+        const pem = toPem(spki);
+        const fpHex = toHex(await sha256Bytes(new Uint8Array(spki)));
+
+        el("pemOutput").value = pem;
+        el("regResultWrap").classList.remove("hidden");
+
+        const diag = el("regDiag");
+        diag.textContent = "";
+        const diagRows = [
+          `RP ID=${rpId}`,
+          `Origin=${window.location.origin}`,
+          "算法=ES256 (-7) / P-256 SPKI (91 bytes)",
+          `SPKI SHA-256=${fpHex}`,
+          `credentialId=${toBase64Url(cred.rawId)}`
+        ];
+        for (const row of diagRows) {
+          const d = document.createElement("div");
+          d.textContent = row;
+          diag.appendChild(d);
+        }
+
+        setStatus(el("regStatus"), "ok", "ES256 Passkey 注册成功，请复制下方公钥 PEM。");
+      } catch (err) {
+        setStatus(el("regStatus"), "err", "注册未完成：" + (err && err.message ? err.message : String(err)));
+      }
+    }
+
+    function switchTab(mode) {
+      const isSign = mode === "sign";
+      el("tabSign").classList.toggle("active", isSign);
+      el("tabSign").setAttribute("aria-selected", String(isSign));
+      el("tabRegister").classList.toggle("active", !isSign);
+      el("tabRegister").setAttribute("aria-selected", String(!isSign));
+      el("panelSign").classList.toggle("hidden", !isSign);
+      el("panelRegister").classList.toggle("hidden", isSign);
+    }
+
+    function init() {
+      const rpId = currentRpId();
+      el("envMeta").textContent = `Origin: ${window.location.origin} | RP ID: ${rpId}`;
+
+      const warns = [];
+      if (!window.isSecureContext) {
+        warns.push("当前不是 HTTPS 安全上下文，WebAuthn 无法运行。");
+      }
+      if (!window.PublicKeyCredential) {
+        warns.push("当前浏览器不支持 WebAuthn / Passkey。");
+      }
+      if (warns.length > 0) {
+        setStatus(el("envWarn"), "err", warns.join(" "));
+        el("registerBtn").disabled = true;
+      }
+
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("pr")) el("prInput").value = params.get("pr").trim();
+      if (params.get("head")) el("headInput").value = params.get("head").trim().toLowerCase();
+      if (params.get("repo") && REPO_RE.test(params.get("repo").trim())) el("repoInput").value = params.get("repo").trim();
+      if (params.get("scope") && SCOPE_RE.test(params.get("scope").trim())) el("scopeInput").value = params.get("scope").trim();
+      if (params.get("tab") === "register") switchTab("register");
+
+      el("tabSign").addEventListener("click", () => switchTab("sign"));
+      el("tabRegister").addEventListener("click", () => switchTab("register"));
+      el("prInput").addEventListener("input", refreshPreview);
+      el("headInput").addEventListener("input", refreshPreview);
+      el("repoInput").addEventListener("input", refreshPreview);
+      el("scopeInput").addEventListener("input", refreshPreview);
+      el("signBtn").addEventListener("click", doSign);
+      el("registerBtn").addEventListener("click", doRegister);
+      el("copySignBtn").addEventListener("click", () => copyTextarea(el("signOutput"), el("copySignBtn"), "一键复制签名块"));
+      el("copyPemBtn").addEventListener("click", () => copyTextarea(el("pemOutput"), el("copyPemBtn"), "一键复制公钥 PEM"));
+
+      refreshPreview();
+    }
+
+    init();
+  </script>
+</body>
+</html>
