@@ -119,6 +119,33 @@
       color: var(--muted);
       margin-top: 4px;
     }
+    .field-row {
+      display: grid;
+      grid-template-columns: 96px minmax(0, 1fr);
+      gap: 10px;
+      align-items: start;
+    }
+    .field-row .field {
+      min-width: 0;
+    }
+    .field-row label {
+      margin: 0 0 6px;
+    }
+    .label-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+    .label-row label {
+      margin: 0;
+    }
+    .label-row .hint {
+      margin: 0;
+      white-space: nowrap;
+    }
     .preview {
       margin-top: 12px;
       padding: 10px 12px;
@@ -185,12 +212,19 @@
     </div>
 
     <section id="panelSign" class="card">
-      <label for="prInput">PR 编号</label>
-      <input id="prInput" type="text" inputmode="numeric" autocomplete="off" placeholder="例如 91">
-
-      <label for="headInput">40 位 head SHA</label>
-      <input id="headInput" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="粘贴 40 位小写十六进制提交号">
-      <div class="hint" id="headHint">0 / 40</div>
+      <div class="field-row">
+        <div class="field">
+          <label for="prInput">PR 编号</label>
+          <input id="prInput" type="text" inputmode="numeric" autocomplete="off" placeholder="例如 91">
+        </div>
+        <div class="field">
+          <div class="label-row">
+            <label for="headInput">40 位 head SHA</label>
+            <span class="hint" id="headHint">0 / 40</span>
+          </div>
+          <input id="headInput" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="粘贴 40 位小写十六进制提交号">
+        </div>
+      </div>
 
       <details>
         <summary>高级参数（默认已对齐规范，通常无需修改）</summary>
